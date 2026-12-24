@@ -1,21 +1,30 @@
+from pathlib import Path
 import streamlit as st
 
-import os
-import pandas as pd
-from app_model.db import get_connection
-from app_model.schema import create_tables  
+from app_model.db import connect_database
+from app_model.records import count_records, load_csv
+from app_model.schema import create_user_table
+from app_model.session import init_session, log_in, log_out
+from app_model.users import get_user, login_user, register_user
 
-conn = get_connection()
-create_tables(conn)
+st.set_page_config(page_title="CST1510 Data App", layout="wide")
+init_session()
+
+conn = connect_database()
+create_user_table(conn)
+
+# Auto-load DATA/raw.csv if the records table does not exist or is empty (for Streamlit Cloud)
 try:
-    count = conn.execute("SELECT COUNT(*) FROM records").fetchone()[0]
+    total = count_records(conn)
 except Exception:
-    count = 0
+    total = 0
 
-if count == 0 and os.path.exists("DATA/raw.csv"):
-    df = pd.read_csv("DATA/raw.csv")
-    df.to_sql("records", conn, if_exists="replace", index=False)
-conn.close()
+if total == 0:
+    csv_file = Path(__file__).parent / "DATA" / "raw.csv"
+    if csv_file.exists():
+        load_csv(conn, csv_file)
+
+st.title("CST1510 Data App")
 
 if st.session_state["logged_in"]:
     st.success(f"You are logged in as {st.session_state['username']}.")
